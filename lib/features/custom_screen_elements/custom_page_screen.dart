@@ -103,11 +103,23 @@ mixin CustomPageScreen<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     }
   }
 
+  /// Live scroll position. Safe to read from inside a builder that listens to
+  /// [pageController] (used by Cover Flow so only the transforms update per
+  /// frame, not the whole screen).
+  double get livePage => pageController.hasClients
+      ? (pageController.page ?? currentPage)
+      : currentPage;
+
   void _updatePage() {
-    setState(() {
-      currentPage = pageController.page ?? currentPage;
-      selectedDisplayItem = currentPage.toInt();
-    });
+    currentPage = pageController.page ?? currentPage;
+    final int newSelectedItem = currentPage.toInt();
+    // Only rebuild the screen when the selected item actually changes
+    // (title/artist labels), not on every scroll frame.
+    if (newSelectedItem != selectedDisplayItem && mounted) {
+      setState(() {
+        selectedDisplayItem = newSelectedItem;
+      });
+    }
   }
 
   @override

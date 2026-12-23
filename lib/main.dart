@@ -7,6 +7,10 @@ import 'package:retropod/retropod_app.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Keep the decoded-image cache small so low-RAM phones don't stall on GC.
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 60
+    ..maximumSizeBytes = 48 << 20;
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       systemNavigationBarColor: AppPalette.transparentColor,

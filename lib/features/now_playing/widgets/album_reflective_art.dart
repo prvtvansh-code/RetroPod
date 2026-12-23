@@ -50,6 +50,21 @@ class _AlbumReflectiveArtState extends State<AlbumReflectiveArt>
     super.dispose();
   }
 
+  /// Album art decoded at (roughly) the size it is shown, instead of at the
+  /// full resolution of the embedded cover. Large covers are the main reason
+  /// Cover Flow stutters on low-end phones. The main image and the reflection
+  /// share this provider, so the file is only decoded once.
+  ImageProvider get _artProvider {
+    if (widget.thumbnailPath == null) {
+      return const AssetImage(Assets.defaultAlbumCoverImage);
+    }
+    final ImageProvider original = widget.isOnDevice
+        ? FileImage(File(widget.thumbnailPath!))
+        : NetworkImage(widget.thumbnailPath!);
+    final int decodeWidth = ((widget.imageWidth ?? 250) * 2).round();
+    return ResizeImage(original, width: decodeWidth);
+  }
+
   @override
   Widget build(BuildContext context) {
     late final Matrix4 transform;
@@ -118,11 +133,7 @@ class _AlbumReflectiveArtState extends State<AlbumReflectiveArt>
           children: [
             Flexible(
               child: Image(
-                image: (widget.thumbnailPath != null)
-                    ? widget.isOnDevice
-                          ? FileImage(File(widget.thumbnailPath!))
-                          : NetworkImage(widget.thumbnailPath!)
-                    : const AssetImage(Assets.defaultAlbumCoverImage),
+                image: _artProvider,
                 errorBuilder: (_, _, _) => Image.asset(
                   Assets.defaultAlbumCoverImage,
                   height: widget.imageWidth,
@@ -147,11 +158,7 @@ class _AlbumReflectiveArtState extends State<AlbumReflectiveArt>
                   Transform.flip(
                     flipY: true,
                     child: Image(
-                      image: (widget.thumbnailPath != null)
-                          ? widget.isOnDevice
-                                ? FileImage(File(widget.thumbnailPath!))
-                                : NetworkImage(widget.thumbnailPath!)
-                          : const AssetImage(Assets.defaultAlbumCoverImage),
+                      image: _artProvider,
                       errorBuilder: (_, _, _) => Image.asset(
                         Assets.defaultAlbumCoverImage,
                         height: widget.reflectedImageHeight,

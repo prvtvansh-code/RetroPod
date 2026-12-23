@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,6 +26,56 @@ class AudioPlayerServiceNotifier extends AsyncNotifier<void> {
 
   @override
   Future<void> build() async {}
+
+  StreamSubscription<ProcessingState>? _completionSubscription;
+  bool _isContinuing = false;
+  bool _autoContinueEnabled = true;
+
+  /// Listens (once) for the end of the queue. Attached lazily, after the audio
+  /// background service has been initialised, so the player is never created
+  /// too early.
+  void _ensureCompletionListener() {
+    if (_completionSubscription != null) {
+      return;
+    }
+    _completionSubscription = ref
+        .read(audioPlayerProvider)
+        .processingStateStream
+        .listen((processingState) {
+          if (processingState == ProcessingState.completed) {
+            unawaited(_continueWithShuffledLibrary());
+          }
+        });
+    ref.onDispose(() => _completionSubscription?.cancel());
+  }
+
+  /// When an album, playlist or the whole library finishes (and repeat is off),
+  /// rebuild the queue from the full library, shuffle it and keep playing.
+  Future<void> _continueWithShuffledLibrary() async {
+    if (_isContinuing || !_autoContinueEnabled) {
+      return;
+    }
+    _isContinuing = true;
+    try {
+      final library = ref.read(filteredAudioFilesProvider).value;
+      if (library == null || library.isEmpty) {
+        return;
+      }
+      final player = ref.read(audioPlayerProvider);
+      await setAudioSource(musicMetadataList: library.toList());
+      await player.setShuffleModeEnabled(true);
+      await player.shuffle();
+      await player.seek(Duration.zero, index: Random().nextInt(library.length));
+      unawaited(Future.delayed(const Duration(milliseconds: 100), play));
+      await ref
+          .read(settingsPreferencesControllerProvider.notifier)
+          .setInitialRepeatMode();
+    } catch (e) {
+      debugPrint('Auto-continue failed: $e');
+    } finally {
+      _isContinuing = false;
+    }
+  }
 
   Future<void> play() async {
     if (ref.read(audioPlayerProvider).playing) {
@@ -96,6 +147,8 @@ class AudioPlayerServiceNotifier extends AsyncNotifier<void> {
     NowPlayingType nowPlayingType = NowPlayingType.songs,
     required List<MusicMetadata> musicMetadataList,
   }) async {
+    _ensureCompletionListener();
+    _autoContinueEnabled = true;
     state = const AsyncLoading();
     state = await AsyncValue.guard(() async {
       final List<AudioSource> songSourcePlaylist = [];
@@ -313,6 +366,8 @@ class AudioPlayerServiceNotifier extends AsyncNotifier<void> {
     Duration startAt = Duration.zero,
   }) async {
     try {
+      // Music Quiz plays single snippets; don't auto-continue after them.
+      _autoContinueEnabled = false;
       final player = ref.read(audioPlayerProvider);
       await player.setAudioSource(metadata.toAudioSource());
       await player.seek(startAt);

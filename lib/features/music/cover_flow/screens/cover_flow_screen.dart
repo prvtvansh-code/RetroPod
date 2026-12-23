@@ -72,39 +72,46 @@ class _CoverFlowScreenState extends ConsumerState<CoverFlowScreen>
                     controller: pageController,
                     itemCount: displayItems.length,
                     itemBuilder: (context, index) {
-                      final double relativePosition = index - currentPage;
-                      return GestureDetector(
-                        onTap: relativePosition == 0
-                            ? () => _chooseAlbum(index)
-                            : () async => pageController.animateToPage(
-                                index,
-                                duration: const Duration(milliseconds: 300),
-                                curve: Curves.ease,
-                              ),
-                        child: Transform(
-                          transform: Matrix4.identity()
-                            ..setEntry(3, 2, 0.003)
-                            ..scaleByDouble(
-                              (1 - relativePosition.abs()).clamp(0.2, 0.6) +
-                                  0.4,
-                              (1 - relativePosition.abs()).clamp(0.2, 0.6) +
-                                  0.4,
-                              (1 - relativePosition.abs()).clamp(0.2, 0.6) +
-                                  0.4,
-                              1,
-                            )
-                            ..rotateY(relativePosition * 0.9),
-                          alignment: relativePosition >= 0
-                              ? Alignment.centerLeft
-                              : Alignment.centerRight,
-                          child: AlbumReflectiveArt(
-                            imageWidth: 230,
-                            thumbnailPath: displayItems[index].albumArtPath,
-                            isOnDevice: displayItems[index].isOnDevice(),
-                            heroTag:
-                                "${displayItems[index].albumName}-${displayItems[index].albumArtistName}",
-                          ),
+                      // The art (image + reflection) is built once and cached
+                      // as its own layer. Only the transform changes while
+                      // scrolling, so the GPU just re-composites it (60 fps).
+                      final Widget art = RepaintBoundary(
+                        child: AlbumReflectiveArt(
+                          imageWidth: 230,
+                          thumbnailPath: displayItems[index].albumArtPath,
+                          isOnDevice: displayItems[index].isOnDevice(),
+                          heroTag:
+                              "${displayItems[index].albumName}-${displayItems[index].albumArtistName}",
                         ),
+                      );
+                      return AnimatedBuilder(
+                        animation: pageController,
+                        child: art,
+                        builder: (context, child) {
+                          final double relativePosition = index - livePage;
+                          final double scale =
+                              (1 - relativePosition.abs()).clamp(0.2, 0.6) +
+                              0.4;
+                          return GestureDetector(
+                            onTap: relativePosition == 0
+                                ? () => _chooseAlbum(index)
+                                : () async => pageController.animateToPage(
+                                    index,
+                                    duration: const Duration(milliseconds: 300),
+                                    curve: Curves.ease,
+                                  ),
+                            child: Transform(
+                              transform: Matrix4.identity()
+                                ..setEntry(3, 2, 0.003)
+                                ..scaleByDouble(scale, scale, scale, 1)
+                                ..rotateY(relativePosition * 0.9),
+                              alignment: relativePosition >= 0
+                                  ? Alignment.centerLeft
+                                  : Alignment.centerRight,
+                              child: child,
+                            ),
+                          );
+                        },
                       );
                     },
                   ),
