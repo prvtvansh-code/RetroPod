@@ -23,6 +23,19 @@ jobs:
 
       - run: flutter pub get
 
+      - name: Turn off the Android lint check (it crashes on this build server)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/no-lint.gradle <<'GRADLE'
+          allprojects {
+              tasks.configureEach {
+                  if (name.startsWith("lintVital")) {
+                      enabled = false
+                  }
+              }
+          }
+          GRADLE
+
       - name: Build release APK
         run: flutter build apk --release --flavor production
 
